@@ -125,8 +125,10 @@ function fillLanguages() {
   const names = new Intl.DisplayNames(["en"], {type: "language"});
   const available = languages.filter((code, i) => Object.values(texts).some(row => row[i]));
   $("lang").replaceChildren(...available.map(code => {
-    let name = names.of(code);
-    try { name = new Intl.DisplayNames([code], {type: "language"}).of(code); } catch (e) {}
+    let name = {"zh-CN": "簡體中文", "zh-TW": "繁體中文"}[code] || names.of(code);
+    try {
+      if (!code.startsWith("zh")) name = new Intl.DisplayNames([code], {type: "language"}).of(code);
+    } catch (e) {}
     const option = el("option", name);
     option.value = code;
     return option;
