@@ -1,0 +1,8 @@
+__pycache__/
+cache/
+site/
+map_dump/
+maps_game/
+maps_out/
+*.zip
+.env

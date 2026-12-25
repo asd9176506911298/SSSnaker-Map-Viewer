@@ -1,0 +1,5 @@
+requests
+pillow>=10.1
+lz4
+pycryptodome
+texture2ddecoder
