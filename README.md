@@ -6,14 +6,19 @@ and publishes them as a static page with GitHub Actions + GitHub Pages.
 ## Run locally
 
     pip install -r requirements.txt
-    export MAP_AES_KEY=... MAP_AES_IV=...     # PowerShell: $env:MAP_AES_KEY="..."
     python build_site.py
     python -m http.server -d site
 
-## Deploy
+The config decryption keys are read from the game's own script at build time.
+To override them, set `MAP_AES_KEY` and `MAP_AES_IV`.
 
-1. Settings > Secrets and variables > Actions: add `MAP_AES_KEY` and `MAP_AES_IV`.
+## Deploy your own copy
+
+1. Fork the repository.
 2. Settings > Pages > Source: **GitHub Actions**.
-3. Actions > Build and deploy maps > Run workflow.
+3. Actions tab: enable workflows, then run **Build and deploy maps**.
 
-This is an unofficial fan tool. Game art belongs to its owner and is not stored in this repository.
+## License
+
+The code is released under the MIT License. This is an unofficial fan tool:
+game art and data belong to their owner and are not covered by the license.

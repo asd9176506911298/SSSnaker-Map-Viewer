@@ -32,11 +32,8 @@ def decode_uuid(short):
     return f"{h[:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:]}"
 
 
-def aes_decode(text):
-    """Decode an encrypted config (AES-CBC, then LZ4). Keys come from the environment."""
-    key, iv = os.environ.get("MAP_AES_KEY"), os.environ.get("MAP_AES_IV")
-    if not (key and iv):
-        raise SystemExit("Set the MAP_AES_KEY and MAP_AES_IV environment variables.")
+def aes_decode(text, key, iv):
+    """Decode an encrypted config (AES-CBC, then LZ4)."""
     data = AES.new(key.encode(), AES.MODE_CBC, iv.encode()).decrypt(base64.b64decode(text))
     try:
         return lz4.frame.LZ4FrameDecompressor().decompress(data).decode("utf-8")
@@ -103,12 +100,28 @@ class Assets:
             path.write_bytes(r.content)
         return path
 
-    def json(self, key):
+    def text(self, key):
         raw = self.path(key).read_bytes()
-        if raw[:2] == b"PK":  # most JSON files on the server are zipped
+        if raw[:2] == b"PK":  # many files on the server are zipped
             with zipfile.ZipFile(io.BytesIO(raw)) as zf:
                 raw = zf.read(zf.namelist()[0])
-        return json.loads(raw.decode("utf-8-sig"))
+        return raw.decode("utf-8-sig")
+
+    def json(self, key):
+        return json.loads(self.text(key))
+
+    def aes_keys(self):
+        """(key, iv) from the environment, else read from the game's own script."""
+        keys = [os.environ.get("MAP_AES_KEY"), os.environ.get("MAP_AES_IV")]
+        if all(keys):
+            return keys
+        scripts = [k for k in self.files if re.fullmatch(r"(.*/)?main/index(\.\w+)?\.js", k)]
+        for script in scripts:
+            source = self.text(script)
+            found = [re.search(rf"""_aesKey{n}\s*=\s*["']([^"']+)["']""", source) for n in (1, 2)]
+            if all(found):
+                return [m.group(1) for m in found]
+        raise SystemExit("AES keys not found; set MAP_AES_KEY and MAP_AES_IV.")
 
     def named(self, name):
         """All uuids of the assets called `name`."""
@@ -154,7 +167,7 @@ class Assets:
         text = self.named_value("arenaChapter", lambda n, v: n == "arenaChapter" and isinstance(v, str))
         if text is None:
             raise SystemExit("arenaChapter config not found")
-        rows = json.loads(aes_decode(text))
+        rows = json.loads(aes_decode(text, *self.aes_keys()))
         return list(rows.values()) if isinstance(rows, dict) else rows
 
     def maps(self, names):
