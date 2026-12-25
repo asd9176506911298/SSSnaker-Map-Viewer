@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Game data</title>
+<style>
+body{background:#141024;color:#eee;font:16px system-ui,sans-serif;margin:0 auto;max-width:800px;padding:12px}
+a{color:#ffd54a}
+button,select,input{font:inherit;background:#241d3d;color:#eee;border:1px solid #4a3f73;border-radius:6px;padding:6px 10px;margin:0 6px 6px 0}
+button.on{background:#ffd54a;color:#141024}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid #352d55;padding:6px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr.hit{background:#4a3a10}
+.times{color:#bbb;margin:8px 0}
+</style>
+<p><a href="./" id="maps"></a> <select id="lang"><option value="zh">中文</option><option value="en">English</option></select></p>
+<div id="tabs"></div>
+<select id="event"></select>
+<input id="power" type="number" inputmode="numeric">
+<div class="times" id="times"></div>
+<div class="wrap"><table id="table"></table></div>
+<script>
+const I18N = {
+  zh: {maps: "← 地圖", arena: "競技場", bloodline: "血脈", season: "賽季", event: "活動",
+       rank: "段位", attack: "攻擊", hp: "HP", power: "輸入攻擊力查段位", ready: "預告", start: "開始",
+       end: "結束", zone: "時間以你的當地時區顯示", fire: "火", ice: "冰", electric: "電", light: "光", wood: "木",
+       fail: "讀取資料失敗"},
+  en: {maps: "← Maps", arena: "Arena", bloodline: "Bloodline", season: "Season", event: "Event",
+       rank: "Rank", attack: "Attack", hp: "HP", power: "Enter attack to find rank", ready: "Preview", start: "Start",
+       end: "End", zone: "Times are shown in your local time zone", fire: "Fire", ice: "Ice", electric: "Electric",
+       light: "Light", wood: "Wood", fail: "Could not load data"},
+};
+const $ = id => document.getElementById(id);
+let data = [], section = 0;
+let lang = navigator.language.startsWith("zh") ? "zh" : "en";
+try { lang = localStorage.getItem("lang") || lang; } catch (e) {}
+
+const t = key => I18N[lang][key] || key;
+const el = (tag, text, cls) => {
+  const node = document.createElement(tag);
+  node.textContent = text ?? "";
+  if (cls) node.className = cls;
+  return node;
+};
+const range = r => r ? r.map(n => n.toLocaleString()).join(" ~ ") : "-";
+
+// Latest event that has already been announced, otherwise the newest one.
+function currentIndex(events) {
+  const now = Date.now();
+  const i = events.findIndex(e => (e.ready || e.start) && (e.ready || e.start) <= now);
+  return Math.max(i, 0);
+}
+
+function renderTabs() {
+  $("maps").textContent = t("maps");
+  $("power").placeholder = t("power");
+  $("tabs").replaceChildren(...data.map((s, i) => {
+    const b = el("button", t(s.key), i === section ? "on" : "");
+    b.onclick = () => { section = i; renderTabs(); };
+    return b;
+  }));
+  const {key, events} = data[section];
+  $("event").replaceChildren(...events.map((e, i) => {
+    const name = key === "arena"
+      ? `${t("season")} ${e.id}${e.elements.length ? " (" + e.elements.map(t).join(lang === "zh" ? "・" : ", ") + ")" : ""}`
+      : `${t("event")} ${e.id}${e.title ? " " + e.title[lang] : ""}`;
+    const option = el("option", name);
+    option.value = i;
+    return option;
+  }));
+  $("event").value = currentIndex(events);
+  renderTable();
+}
+
+function renderTable() {
+  const {columns, events} = data[section];
+  const event = events[$("event").value];
+  if (!event) return $("table").replaceChildren();
+  const lines = ["ready", "start", "end"].filter(k => event[k])
+    .map(k => el("div", `${t(k)}: ${new Date(event[k]).toLocaleString(lang === "zh" ? "zh-TW" : "en-US")}`));
+  if (lines.length) lines.push(el("div", `${t("zone")} (${Intl.DateTimeFormat().resolvedOptions().timeZone})`));
+  $("times").replaceChildren(...lines);
+
+  const head = el("tr");
+  head.append(...columns.map(c => el("th", t(c))));
+  const power = Number($("power").value);
+  const rows = event.rows.map(([name, ...ranges]) => {
+    const [low, high] = ranges[0] || [];
+    const tr = el("tr", "", power && power >= low && power <= high ? "hit" : "");
+    tr.append(el("td", name[lang]), ...ranges.map(r => el("td", range(r))));
+    return tr;
+  });
+  $("table").replaceChildren(head, ...rows);
+}
+
+$("lang").value = lang;
+$("lang").onchange = () => {
+  lang = $("lang").value;
+  try { localStorage.setItem("lang", lang); } catch (e) {}
+  renderTabs();
+};
+$("event").onchange = renderTable;
+$("power").oninput = renderTable;
+fetch("data.json", {cache: "no-cache"})
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(json => { data = json; renderTabs(); })
+  .catch(() => { $("times").textContent = t("fail"); });
+</script>

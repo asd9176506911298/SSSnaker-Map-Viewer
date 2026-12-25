@@ -10,6 +10,7 @@ import shutil
 from pathlib import Path
 
 from assets import Assets, load_manifest
+from data import build_data
 from render import Renderer, Sprites, overview, render
 
 SITE = Path("site")
@@ -27,7 +28,7 @@ a{{color:#ffd54a}}
 nav a,p a{{display:inline-block;margin:4px 8px 4px 0}}
 </style>
 <h1>Season {season}</h1>
-<nav>{nav}</nav>
+<nav><a href="data.html">Game data</a> {nav}</nav>
 {sections}
 """
 
@@ -75,6 +76,11 @@ def main():
             f'<a href="{overview_name}"><img loading="lazy" src="{overview_name}" alt="{title} overview"></a>'
             f"<p>{links}</p>"
         )
+
+    try:
+        build_data(assets, SITE)
+    except Exception as error:  # the maps are still published
+        print(f"::warning::data page skipped: {error!r}", flush=True)
 
     page = PAGE.format(season=season, nav=" ".join(nav), sections="\n".join(sections))
     (SITE / "index.html").write_text(page, "utf-8")

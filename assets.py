@@ -174,13 +174,20 @@ class Assets:
                                 return value
         return None
 
-    def arena_chapters(self):
-        """Rows of the arenaChapter config (season, chapter, theme, ...)."""
-        text = self.named_value("arenaChapter", lambda n, v: n == "arenaChapter" and isinstance(v, str))
+    def config(self, name):
+        """Rows of an encrypted config TextAsset, or None if it does not exist."""
+        text = self.named_value(name, lambda n, v: n == name and isinstance(v, str) and len(v) >= 16)
         if text is None:
-            raise SystemExit("arenaChapter config not found")
+            return None
         rows = self.decrypt_json(text)
         return list(rows.values()) if isinstance(rows, dict) else rows
+
+    def arena_chapters(self):
+        """Rows of the arenaChapter config (season, chapter, theme, ...)."""
+        rows = self.config("arenaChapter")
+        if rows is None:
+            raise SystemExit("arenaChapter config not found")
+        return rows
 
     def maps(self, names):
         """{map name: map data} for the requested map names."""
