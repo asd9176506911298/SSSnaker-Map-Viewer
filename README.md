@@ -4,7 +4,7 @@ Renders the current arena season's maps with the secret passage entrances marked
 and publishes them as a static page with GitHub Actions + GitHub Pages.
 
 `data.html` lists arena ranks (attack / HP) and bloodline ranges, with times in the
-visitor's time zone. New datasets go in `data.py`.
+visitor's time zone, plus the update news in the game's languages. New datasets go in `data.py`.
 
 ## Run locally
 

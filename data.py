@@ -1,4 +1,4 @@
-"""Build the data lookup page (arena ranks, bloodline ranges) from the game configs.
+"""Build the data lookup page (arena ranks, bloodline ranges, news) from the game configs.
 
 To add a dataset, write a function returning a section (see arena_section) and
 list it in build_data().
@@ -11,7 +11,9 @@ from pathlib import Path
 
 GAME_TZ = timezone(timedelta(hours=8))  # config times are written in UTC+8
 ELEMENTS = {1: "fire", 2: "ice", 3: "electric", 4: "light", 5: "wood"}
-TEXT_COLUMNS = {"zh": "l1", "en": "l2"}  # columns of the "language" config
+# column l<n> of the "language" config, in the order of the game's LanguageType
+LANGUAGES = ["zh-CN", "zh-TW", "en", "ko", "ja", "de", "fr", "es",
+             "pt", "ru", "id", "it", "th", "vi", "ar", "tr"]
 
 
 def epoch_ms(value):
@@ -32,13 +34,21 @@ def span(value):
 
 
 class Texts:
+    """Collects the texts used by the page, so each one is stored only once."""
+
     def __init__(self, rows):
         self.rows = {int(r["id"]): r for r in rows if r.get("id")}
+        self.used = {}
 
     def get(self, text_id):
-        row = self.rows.get(int(text_id or 0), {})
-        fallback = row.get(TEXT_COLUMNS["en"]) or str(text_id)
-        return {lang: row.get(column) or fallback for lang, column in TEXT_COLUMNS.items()}
+        """Register a text and return its id."""
+        text_id = int(text_id or 0)
+        row = self.rows.get(text_id, {})
+        # drop the game's rich text tags such as <color=#fff>
+        self.used[text_id] = [
+            re.sub(r"<[^<>]*>", "", str(row.get(f"l{n}") or "")) for n in range(len(LANGUAGES))
+        ]
+        return text_id
 
 
 def times(row):
@@ -91,6 +101,22 @@ def bloodline_section(config, texts):
     return {"key": "bloodline", "columns": ["rank", "attack"], "events": events}
 
 
+def news_section(config, texts):
+    """The update announcement of every season."""
+    events = [
+        {
+            "id": int(r["id"]),
+            "title": texts.get(r.get("title")),
+            "heading": texts.get(r.get("descTitle")),
+            "period": str(r.get("showTime") or ""),
+            "start": epoch_ms(r.get("startTime")),
+            "lines": [texts.get(n) for n in numbers(r.get("content"))],
+        }
+        for r in sorted(config("season"), key=lambda r: int(r["id"]), reverse=True)
+    ]
+    return {"key": "news", "events": events}
+
+
 def build_data(assets, site):
     def config(name, optional=False):
         rows = assets.config(name)
@@ -99,8 +125,9 @@ def build_data(assets, site):
         return rows
 
     texts = Texts(config("language"))
-    sections = [build(config, texts) for build in (arena_section, bloodline_section)]
+    sections = [build(config, texts) for build in (arena_section, bloodline_section, news_section)]
     for section in sections:
         print(f"data: {section['key']}, {len(section['events'])} events", flush=True)
-    (site / "data.json").write_text(json.dumps(sections, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    data = {"languages": LANGUAGES, "texts": texts.used, "sections": sections}
+    (site / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     shutil.copy(Path(__file__).with_name("data.html"), site / "data.html")
