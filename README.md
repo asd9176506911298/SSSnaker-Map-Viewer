@@ -9,8 +9,8 @@ and publishes them as a static page with GitHub Actions + GitHub Pages.
     python build_site.py
     python -m http.server -d site
 
-The config decryption keys are read from the game's own script at build time.
-To override them, set `MAP_AES_KEY` and `MAP_AES_IV`.
+Config decryption uses the built-in keys first. If they stop working, the keys are
+read from the game's own script.
 
 ## Deploy your own copy
 

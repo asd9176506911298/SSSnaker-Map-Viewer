@@ -14,6 +14,8 @@ from requests.adapters import HTTPAdapter
 
 BASE_URL = "https://res.snakesvc.com"
 CACHE = Path("cache")
+# (key, iv) used by the game client; if they stop working they are read from its script
+DEFAULT_KEYS = ("mdy8155zs2619lfm", "s9mnbdk1giu2e3wn")
 B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 session = requests.Session()
@@ -110,18 +112,28 @@ class Assets:
     def json(self, key):
         return json.loads(self.text(key))
 
-    def aes_keys(self):
-        """(key, iv) from the environment, else read from the game's own script."""
-        keys = [os.environ.get("MAP_AES_KEY"), os.environ.get("MAP_AES_IV")]
-        if all(keys):
-            return keys
-        scripts = [k for k in self.files if re.fullmatch(r"(.*/)?main/index(\.\w+)?\.js", k)]
-        for script in scripts:
-            source = self.text(script)
+    def script_keys(self):
+        """(key, iv) read from the game's own script, or None."""
+        for name in self.files:
+            if not re.fullmatch(r"(.*/)?main/index(\.\w+)?\.js", name):
+                continue
+            source = self.text(name)
             found = [re.search(rf"""_aesKey{n}\s*=\s*["']([^"']+)["']""", source) for n in (1, 2)]
             if all(found):
-                return [m.group(1) for m in found]
-        raise SystemExit("AES keys not found; set MAP_AES_KEY and MAP_AES_IV.")
+                return tuple(m.group(1) for m in found)
+        return None
+
+    def decrypt_json(self, text):
+        """Try the built-in keys first, then the ones in the game's script."""
+        for source in (lambda: DEFAULT_KEYS, self.script_keys):
+            keys = source()
+            if keys is None:
+                continue
+            try:
+                return json.loads(aes_decode(text, *keys))
+            except ValueError:  # wrong key: the output is not valid text / JSON
+                print("AES keys did not work, trying the next source", flush=True)
+        raise SystemExit("Cannot decrypt the config: update DEFAULT_KEYS in assets.py.")
 
     def named(self, name):
         """All uuids of the assets called `name`."""
@@ -167,7 +179,7 @@ class Assets:
         text = self.named_value("arenaChapter", lambda n, v: n == "arenaChapter" and isinstance(v, str))
         if text is None:
             raise SystemExit("arenaChapter config not found")
-        rows = json.loads(aes_decode(text, *self.aes_keys()))
+        rows = self.decrypt_json(text)
         return list(rows.values()) if isinstance(rows, dict) else rows
 
     def maps(self, names):
